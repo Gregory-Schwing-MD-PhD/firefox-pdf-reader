@@ -193,7 +193,7 @@ To uninstall, run `sh ./linux/uninstall.sh --remove-profile` in the Terminal.
 
 ## Smooth scrolling
 
-The reader's settings give Firefox smooth scrolling. How smooth it feels also depends on what your mouse or touchpad sends:
+The reader's settings give Firefox smooth scrolling (to turn it off, use the ⚙ button at the bottom right of a PDF's window; see [Settings](README.md#settings)). How smooth it feels also depends on what your mouse or touchpad sends:
 
 | Device | What to do |
 | --- | --- |
