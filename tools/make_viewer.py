@@ -391,6 +391,36 @@ PATCHES = [
      "    this.ctx.fillRect(0, 0, 1, 1);\n"
      "    readerPutBack(readerSaved);\n"
      "    readerFill(this, readerBox, readerSaved !== null);\n"),
+    # Pre-rendering: pdf.js draws the pages on screen, then one page ahead
+    # in the direction of scrolling. The reader's settings (reader.mjs, as
+    # globalThis.readerPreRender = { ahead, behind }) can ask for more pages
+    # ahead and behind, so they are ready before they scroll into view.
+    ("web/viewer.mjs",
+     "    let preRenderIndex = scrolledDown ? lastId : firstId - 2;\n",
+     "    // Firefox PDF Reader: preRenderExtra may be { ahead, behind }, the pages to draw beyond the screen\n"
+     "    if (typeof preRenderExtra === \"object\" && preRenderExtra) {\n"
+     "      for (const [count, down] of [[preRenderExtra.ahead, scrolledDown], [preRenderExtra.behind, !scrolledDown]]) {\n"
+     "        for (let i = 0; i < count; i++) {\n"
+     "          const view = views[down ? lastId + i : firstId - 2 - i];\n"
+     "          if (view && !this.isViewFinished(view)) {\n"
+     "            return view;\n"
+     "          }\n"
+     "        }\n"
+     "      }\n"
+     "      return null;\n"
+     "    }\n"
+     "    let preRenderIndex = scrolledDown ? lastId : firstId - 2;\n"),
+    ("web/viewer.mjs",
+     "    const preRenderExtra = this._spreadMode !== SpreadMode.NONE && this._scrollMode !== ScrollMode.HORIZONTAL;\n",
+     "    // Firefox PDF Reader: the reader's pre-rendering, in one long vertical scroll\n"
+     "    const preRenderExtra = this._spreadMode === SpreadMode.NONE && this._scrollMode === ScrollMode.VERTICAL && globalThis.readerPreRender ||\n"
+     "      this._spreadMode !== SpreadMode.NONE && this._scrollMode !== ScrollMode.HORIZONTAL;\n"),
+    # Drawn pages kept: enough for the screen and every page drawn ahead and
+    # behind it, or pdf.js would throw away pages it has just drawn ahead.
+    ("web/viewer.mjs",
+     "    const newCacheSize = Math.max(DEFAULT_CACHE_SIZE, 2 * numVisiblePages + 1);\n",
+     "    const readerExtra = globalThis.readerPreRender ? globalThis.readerPreRender.ahead + globalThis.readerPreRender.behind + 2 : 0; // Firefox PDF Reader\n"
+     "    const newCacheSize = Math.max(DEFAULT_CACHE_SIZE, 2 * numVisiblePages + 1, numVisiblePages + readerExtra);\n"),
     # The reader's settings (reader.mjs), read just before the viewer starts.
     ("web/viewer.html",
      '  <script src="viewer.mjs" type="module"></script>\n',
@@ -417,6 +447,9 @@ Firefox PDF Reader changed it with tools/make_viewer.py in its repository
   choose), pictures in their own colours, coloured text and lines on the page
   made light enough to read on it, and text, lines and stencils drawn on a
   picture or on a colour that stays as the PDF has it in their own colours;
+- web/viewer.mjs: {sum(1 for p in PATCHES if p[0] == "web/viewer.mjs")} changes, each marked "Firefox PDF Reader": pages ahead of
+  and behind the screen are drawn before they scroll into view, as many as
+  the reader's settings ask for, and kept;
 - web/viewer.html: reads the reader's settings, web/reader.mjs, before the
   viewer starts;
 - added: web/reader.mjs and web/reader.css (the reader's settings and its

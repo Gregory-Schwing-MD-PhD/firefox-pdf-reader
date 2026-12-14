@@ -2,7 +2,7 @@
 // pdf.js sends "webviewerloaded" just before its viewer starts; the settings
 // made here are the ones it starts with.
 //
-// Three of them are the reader's own and can be changed while reading, from
+// Some of them are the reader's own and can be changed while reading, from
 // the small round button at the bottom right of the window (it shows when the
 // mouse moves) or with the key "," (comma):
 //   - Colours: Dark (black pages, white text), Dim (dark grey pages, light
@@ -11,17 +11,30 @@
 //   - Open PDFs full screen.
 //   - Smooth scrolling (off: the mouse wheel and the arrow and page keys move
 //     the pages straight away).
+//   - Pages drawn ahead: how many pages beyond the screen are drawn before
+//     they scroll into view (pdf.js alone draws one).
+//   - Speed stats: a small box with the frame rate, page drawing times, the
+//     pages drawn ahead and the graphics card.
 // They are kept in this viewer's local storage, so every PDF opened in the
 // reader uses them.
 
 const SETTINGS_KEY = "firefoxPdfReader.settings";
-const DEFAULTS = { colours: "dark", fullScreen: false, smoothScrolling: true };
+const DEFAULTS = { colours: "dark", fullScreen: false, smoothScrolling: true, preRender: "more", stats: false };
 const COLOURS = {
   // [page, text]: the page colours the reader's change in build/pdf.mjs
   // (readerColor) applies to text, lines and fills only
   dark: ["#000000", "#ffffff"],
   dim: ["#1e1e1e", "#e2e2e2"],
   original: null,
+};
+// Pages drawn beyond the screen, in the direction of scrolling and behind it
+// (pdf.js's own: one ahead). Each drawn page takes some memory (about 10 MB
+// for a page the width of a 1440-pixel screen, four times that on a
+// high-resolution screen), so "most" is for computers with memory to spare.
+const PRE_RENDER = {
+  standard: null,
+  more: { ahead: 4, behind: 2 },
+  most: { ahead: 10, behind: 4 },
 };
 
 function loadSettings() {
@@ -30,6 +43,9 @@ function loadSettings() {
     const settings = { ...DEFAULTS, ...saved };
     if (!(settings.colours in COLOURS)) {
       settings.colours = DEFAULTS.colours;
+    }
+    if (!(settings.preRender in PRE_RENDER)) {
+      settings.preRender = DEFAULTS.preRender;
     }
     return settings;
   } catch {
@@ -46,6 +62,8 @@ function saveSettings(settings) {
 }
 
 const settings = loadSettings();
+// Read by the reader's change in viewer.mjs (forceRendering, getHighestPriority)
+globalThis.readerPreRender = PRE_RENDER[settings.preRender];
 
 document.addEventListener(
   "webviewerloaded",
@@ -165,6 +183,16 @@ const PANEL = `
   <label><input type="checkbox" name="fullScreen"> <span>Open PDFs full screen</span></label>
   <label><input type="checkbox" name="smoothScrolling"> <span>Smooth scrolling</span></label>
 </fieldset>
+<fieldset>
+  <legend>Speed</legend>
+  <label><input type="radio" name="preRender" value="standard">
+    <span>Draw 1 page ahead<small>Least memory</small></span></label>
+  <label><input type="radio" name="preRender" value="more">
+    <span>Draw 4 pages ahead, 2 behind</span></label>
+  <label><input type="radio" name="preRender" value="most">
+    <span>Draw 10 pages ahead, 4 behind<small>Fastest scrolling, most memory</small></span></label>
+  <label><input type="checkbox" name="stats"> <span>Show speed stats</span></label>
+</fieldset>
 <p class="note">Pictures always keep their own colours. Changes apply to every PDF; press , (comma) to open this.</p>
 `;
 
@@ -197,6 +225,8 @@ function panelReady() {
     panel.elements.colours.value = settings.colours;
     panel.elements.fullScreen.checked = settings.fullScreen;
     panel.elements.smoothScrolling.checked = settings.smoothScrolling;
+    panel.elements.preRender.value = settings.preRender;
+    panel.elements.stats.checked = settings.stats;
   };
   sync();
 
@@ -238,6 +268,19 @@ function panelReady() {
     if (input.name === "smoothScrolling") {
       settings.smoothScrolling = input.checked;
       saveSettings(settings);
+      return;
+    }
+    if (input.name === "preRender") {
+      settings.preRender = input.value;
+      saveSettings(settings);
+      globalThis.readerPreRender = PRE_RENDER[settings.preRender];
+      window.PDFViewerApplication?.pdfViewer?.update();
+      return;
+    }
+    if (input.name === "stats") {
+      settings.stats = input.checked;
+      saveSettings(settings);
+      showStats(settings.stats);
     }
   });
 
@@ -285,6 +328,115 @@ function panelReady() {
   });
 }
 
+// ---- Speed stats
+// A web page can't read how busy the computer's processor or graphics card
+// is, so the box shows what the viewer can measure itself: frames drawn per
+// second and the slowest frame (smooth scrolling needs about 60 frames a
+// second, each under 17 ms), how long pages take to draw, how many pages are
+// drawn and ready, and which graphics card Firefox draws with. Firefox's own
+// task manager (Shift+Esc; Ctrl+W comes back to the PDF) shows its use of
+// the processor and memory.
+let stats = null;
+function graphicsCard() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    if (!gl) {
+      return "no WebGL (drawing on the processor)";
+    }
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return String(name);
+  } catch {
+    return "unknown";
+  }
+}
+function statsReady() {
+  const box = document.createElement("div");
+  box.id = "readerStats";
+  box.setAttribute("aria-live", "off");
+  document.body.append(box);
+  const state = { box, frames: [], draws: [], started: new Map(), last: null, timer: 0, raf: 0, card: graphicsCard() };
+  const listen = bus => {
+    bus.on("pagerender", ({ pageNumber }) => state.started.set(pageNumber, performance.now()));
+    bus.on("pagerendered", ({ pageNumber, cssTransform, isDetailView, timestamp }) => {
+      const t0 = state.started.get(pageNumber);
+      state.started.delete(pageNumber);
+      if (cssTransform || t0 === undefined) {
+        return;
+      }
+      state.last = { page: pageNumber, ms: timestamp - t0, detail: isDetailView };
+      state.draws.push(timestamp - t0);
+      if (state.draws.length > 30) {
+        state.draws.shift();
+      }
+    });
+  };
+  // The viewer may not have started yet: it starts just after this file
+  const hook = () => {
+    const app = window.PDFViewerApplication;
+    app.initializedPromise.then(() => listen(app.eventBus));
+  };
+  if (window.PDFViewerApplication) {
+    hook();
+  } else {
+    document.addEventListener("webviewerloaded", hook, { once: true });
+  }
+  return state;
+}
+function statsFrame(now) {
+  const f = stats.frames;
+  f.push(now);
+  while (f.length && now - f[0] > 1000) {
+    f.shift();
+  }
+  stats.raf = requestAnimationFrame(statsFrame);
+}
+function statsShow() {
+  const f = stats.frames;
+  let slowest = 0;
+  for (let i = 1; i < f.length; i++) {
+    slowest = Math.max(slowest, f[i] - f[i - 1]);
+  }
+  const pages = window.PDFViewerApplication?.pdfViewer?._pages || [];
+  const drawn = pages.filter(p => p.renderingState === 3).length; // 3: finished
+  const avg = stats.draws.length ? stats.draws.reduce((a, b) => a + b, 0) / stats.draws.length : null;
+  const ahead = PRE_RENDER[settings.preRender];
+  const lines = [
+    ["Frames", `${f.length} per second, slowest ${Math.round(slowest)} ms`],
+    ["Last page drawn", stats.last ? `page ${stats.last.page} in ${Math.round(stats.last.ms)} ms` : "\u2013"],
+    ["Average page", avg === null ? "\u2013" : `${Math.round(avg)} ms (last ${stats.draws.length})`],
+    ["Pages ready", `${drawn} of ${pages.length}`],
+    ["Drawn ahead", ahead ? `${ahead.ahead} ahead, ${ahead.behind} behind` : "1 ahead"],
+    ["Graphics", stats.card],
+    ["CPU and memory", "Shift+Esc (Ctrl+W to come back)"],
+  ];
+  stats.box.replaceChildren(...lines.map(([k, v]) => {
+    const row = document.createElement("div");
+    const key = document.createElement("span");
+    key.textContent = k;
+    row.append(key, document.createTextNode(v));
+    return row;
+  }));
+}
+function showStats(on) {
+  if (on) {
+    stats ||= statsReady();
+    stats.box.hidden = false;
+    if (!stats.raf) {
+      stats.raf = requestAnimationFrame(statsFrame);
+      stats.timer = setInterval(statsShow, 500);
+      statsShow();
+    }
+  } else if (stats) {
+    stats.box.hidden = true;
+    cancelAnimationFrame(stats.raf);
+    clearInterval(stats.timer);
+    stats.raf = stats.timer = 0;
+    stats.frames.length = 0;
+  }
+}
+
 function start() {
   panelReady();
   const container = document.getElementById("viewerContainer");
@@ -293,6 +445,9 @@ function start() {
   }
   if (settings.fullScreen) {
     goFullScreen();
+  }
+  if (settings.stats) {
+    showStats(true);
   }
 }
 

@@ -59,7 +59,7 @@ GitHub doesn't allow interactive content in a README. To scroll the paper yourse
 - **Continuous.** One long vertical scroll through every page, fit to the page width.
 - **Remembers your spot.** Reopen a PDF and you're back where you left off, at the same zoom.
 - **Smooth scrolling.** Firefox's smooth scrolling, set up to work with your mouse's own smooth scrolling. See [Smooth scrolling](INSTALL.md#smooth-scrolling) for Logitech and other mice.
-- **Low latency.** Pages are drawn on the graphics card (WebRender, with GPU-accelerated PDF rendering), and there are no add-ons, start page or session restore to wait for.
+- **Low latency.** Pages ahead of and behind the one you're reading are drawn before they scroll into view (how many is a [setting](#settings)), and pages are drawn on the graphics card (WebRender, with GPU-accelerated PDF rendering), and there are no add-ons, start page or session restore to wait for.
 - **Default PDF app.** Double-click any PDF to open it in the reader.
 - **Separate from your browser.** The reader runs in its own Firefox profile, so your normal Firefox, its bookmarks and extensions are untouched.
 - **Private.** The reader's profile sends no usage data to Mozilla and runs no studies.
@@ -98,6 +98,8 @@ Move the mouse over a PDF and a small round ⚙ button shows at the bottom right
 | Colours | **Dark**: black pages, white text. **Dim**: dark grey pages, light grey text, softer on the eyes. **Original**: the PDF's own colours, white pages and all, as in Acrobat or Firefox's own viewer. Pictures keep their own colours in all three. | Dark |
 | Open PDFs full screen | Each PDF opens full screen; Esc (or F11) leaves it. | Off |
 | Smooth scrolling | Off: the mouse wheel, the arrow keys, Page Up/Down and the space bar move the pages straight away. | On |
+| Pages drawn ahead | How many pages beyond the screen are drawn before they scroll into view: **1 ahead** (pdf.js's own, least memory), **4 ahead and 2 behind**, or **10 ahead and 4 behind** (fastest scrolling; each drawn page takes about 10 MB, or 40 MB on a high-resolution screen). | 4 ahead, 2 behind |
+| Show speed stats | A small box at the top left: frames per second and the slowest frame, how long pages take to draw, how many pages are drawn and ready, and the graphics card Firefox draws with. A web page can't read how busy the processor or graphics card is; Firefox's task manager (**Shift+Esc**, then **Ctrl+W** to come back) shows that. | Off |
 
 Changing the colours redraws the PDF at the same place.
 

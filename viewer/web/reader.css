@@ -23,4 +23,13 @@
 #readerSettingsPanel label { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; cursor: pointer; }
 #readerSettingsPanel small { display: block; color: #b8b7bf; font-size: 12px; }
 #readerSettingsPanel .note { margin: 8px 0 0; color: #b8b7bf; font-size: 12px; }
-@media print { #readerSettingsButton, #readerSettingsPanel { display: none !important; } }
+#readerStats {
+  position: fixed; left: 14px; top: 14px; z-index: 100001; max-width: 360px;
+  padding: 8px 12px; border-radius: 8px; background: rgba(20, 20, 24, 0.85);
+  color: #e8e7ee; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+#readerStats[hidden] { display: none; }
+#readerStats span { display: inline-block; min-width: 118px; color: #9d9ca6; }
+#readerSettingsPanel { max-height: calc(100vh - 90px); overflow-y: auto; }
+@media print { #readerSettingsButton, #readerSettingsPanel, #readerStats { display: none !important; } }

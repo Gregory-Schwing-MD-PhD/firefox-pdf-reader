@@ -9177,6 +9177,18 @@ class PDFRenderingQueue {
         }
       }
     }
+    // Firefox PDF Reader: preRenderExtra may be { ahead, behind }, the pages to draw beyond the screen
+    if (typeof preRenderExtra === "object" && preRenderExtra) {
+      for (const [count, down] of [[preRenderExtra.ahead, scrolledDown], [preRenderExtra.behind, !scrolledDown]]) {
+        for (let i = 0; i < count; i++) {
+          const view = views[down ? lastId + i : firstId - 2 - i];
+          if (view && !this.isViewFinished(view)) {
+            return view;
+          }
+        }
+      }
+      return null;
+    }
     let preRenderIndex = scrolledDown ? lastId : firstId - 2;
     let preRenderView = views[preRenderIndex];
     if (preRenderView && !this.isViewFinished(preRenderView)) {
@@ -15878,7 +15890,8 @@ class PDFViewer {
     if (numVisiblePages === 0) {
       return;
     }
-    const newCacheSize = Math.max(DEFAULT_CACHE_SIZE, 2 * numVisiblePages + 1);
+    const readerExtra = globalThis.readerPreRender ? globalThis.readerPreRender.ahead + globalThis.readerPreRender.behind + 2 : 0; // Firefox PDF Reader
+    const newCacheSize = Math.max(DEFAULT_CACHE_SIZE, 2 * numVisiblePages + 1, numVisiblePages + readerExtra);
     this.#buffer.resize(newCacheSize, visible.ids);
     for (const {
       view,
@@ -16016,7 +16029,9 @@ class PDFViewer {
   forceRendering(currentlyVisiblePages) {
     const visiblePages = currentlyVisiblePages || this._getVisiblePages();
     const scrollAhead = this.#getScrollAhead(visiblePages);
-    const preRenderExtra = this._spreadMode !== SpreadMode.NONE && this._scrollMode !== ScrollMode.HORIZONTAL;
+    // Firefox PDF Reader: the reader's pre-rendering, in one long vertical scroll
+    const preRenderExtra = this._spreadMode === SpreadMode.NONE && this._scrollMode === ScrollMode.VERTICAL && globalThis.readerPreRender ||
+      this._spreadMode !== SpreadMode.NONE && this._scrollMode !== ScrollMode.HORIZONTAL;
     const ignoreDetailViews = this.#scaleTimeoutId !== null || this.#scrollTimeoutId !== null && visiblePages.views.some(page => page.detailView?.renderingCancelled);
     const pageView = this.renderingQueue.getHighestPriority(visiblePages, this._pages, scrollAhead, preRenderExtra, ignoreDetailViews);
     if (pageView) {
