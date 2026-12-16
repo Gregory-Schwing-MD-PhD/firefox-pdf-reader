@@ -39,6 +39,13 @@ user_pref("browser.link.open_newwindow.disabled_in_fullscreen", false);  // also
 // Full screen hides Firefox's bar and slides it down when the mouse touches
 // the top edge (macOS would otherwise keep it showing).
 user_pref("browser.fullscreen.autohide", true);
+// The reader's setting "Open PDFs full screen" (the settings button at the
+// bottom right of a PDF's window) asks for full screen as the PDF opens,
+// before any click, which Firefox allows only with this off. In this profile
+// only: a web page opened from a link in a PDF may then also go full screen
+// without a click (Firefox still shows its notice naming the site, and Esc
+// leaves).
+user_pref("full-screen-api.allow-trusted-requests-only", false);
 // Cmd+Q (Ctrl+Q on Linux) closes the reader straight away, like any app.
 user_pref("browser.warnOnQuitShortcut", false);
 

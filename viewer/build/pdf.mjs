@@ -9883,6 +9883,9 @@ const LINE_JOIN_STYLES = ["miter", "round", "bevel"];
 const NORMAL_CLIP = {};
 const EO_CLIP = {};
 // Firefox PDF Reader: black pages, white text, pictures in their own colours.
+// (The reader's settings may choose other page colours, such as dark grey
+// and light grey; black and white are the default. Below, "black" is the
+// page's colour and "white" the text's.)
 // When the viewer asks for page colours ("pageColors": the reader's viewer
 // does on screen, never when printing), pdf.js would draw the finished page
 // through one filter that turns every colour, pictures included, into shades
@@ -9896,20 +9899,109 @@ const EO_CLIP = {};
 // how much shows through, not what colour it is.
 const READER_GREY = 24; // a colour whose channels (0-255) differ by at most this is a grey
 const READER_PALE = 192; // a colour whose channels are all at least this is very pale
-const READER_DARK = 51; // greys this dark (#333333) or darker become pure white
+const READER_DARK = 51; // greys this dark (#333333) or darker become the text colour
+const READER_CONTRAST = 4.5; // text and lines against a dark page: at least this (WCAG's level for text)
+function readerRGB(color) {
+  return typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)) : null;
+}
+// The page's two colours (the reader's settings choose them: black and white,
+// or dark grey and light grey), as [background, foreground] in 0-255.
+const readerPageCache = new WeakMap();
+function readerPageColours(graphics) {
+  const pc = graphics.pageColors;
+  let page = readerPageCache.get(pc);
+  if (!page) {
+    page = [readerRGB(pc.background) || [0, 0, 0], readerRGB(pc.foreground) || [255, 255, 255]];
+    readerPageCache.set(pc, page);
+  }
+  return page;
+}
 function readerColor(graphics, color) {
-  if (!graphics.pageColors || graphics.smaskStack.length > 0 || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) {
+  if (!graphics.pageColors || graphics.smaskStack.length > 0) {
     return color;
   }
-  const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  const rgb = readerRGB(color);
+  if (!rgb) {
+    return color;
+  }
   const max = Math.max(...rgb),
     min = Math.min(...rgb);
   if (max - min > READER_GREY && min < READER_PALE) {
     return color;
   }
+  const [bg, fg] = readerPageColours(graphics);
   const mid = (max + min) / 2;
-  const v = 255 * MathClamp((255 - mid) / (255 - READER_DARK), 0, 1);
-  return Util.makeHexColor(...rgb.map(c => Math.round(MathClamp(v + c - mid, 0, 255))));
+  const t = MathClamp((255 - mid) / (255 - READER_DARK), 0, 1);
+  return Util.makeHexColor(...rgb.map((c, i) => Math.round(MathClamp(bg[i] + (fg[i] - bg[i]) * t + c - mid, 0, 255))));
+}
+// Text and lines in a colour that stays (a navy heading, a dark red caption,
+// a dark green line in a chart) would be hard to read on a dark page, so on
+// the page itself they are made lighter, keeping their hue and saturation,
+// just until they stand out from the page (READER_CONTRAST): a navy heading
+// turns a mid blue, a dark red one a brighter red. Colours that already stand
+// out, and text and lines on a picture or a kept colour, are left as they are.
+function readerLuminance(rgb) {
+  const w = [0.2126, 0.7152, 0.0722];
+  return rgb.reduce((sum, c, i) => {
+    c /= 255;
+    return sum + w[i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  }, 0);
+}
+function readerHSL(rgb) {
+  const [r, g, b] = rgb.map(c => c / 255);
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b),
+    l = (max + min) / 2,
+    d = max - min;
+  if (d === 0) {
+    return [0, 0, l];
+  }
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function readerFromHSL(h, s, l) {
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map(n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))));
+}
+function readerLift(graphics, color) {
+  const rgb = graphics.pageColors && graphics.smaskStack.length === 0 ? readerRGB(color) : null;
+  if (!rgb) {
+    return color;
+  }
+  const [bg, fg] = readerPageColours(graphics);
+  const lbg = readerLuminance(bg);
+  if (lbg >= readerLuminance(fg)) {
+    return color; // a light page: nothing to lift
+  }
+  const enough = c => (readerLuminance(c) + 0.05) / (lbg + 0.05) >= READER_CONTRAST;
+  if (enough(rgb)) {
+    return color;
+  }
+  const [h, s, l] = readerHSL(rgb);
+  let lo = l,
+    hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const m = (lo + hi) / 2;
+    if (enough(readerFromHSL(h, s, m))) {
+      hi = m;
+    } else {
+      lo = m;
+    }
+  }
+  return Util.makeHexColor(...readerFromHSL(h, s, hi));
+}
+// Lifts the canvas's text colours (fill and stroke), or for a shape only its
+// line colour; returns the colours to put back after.
+function readerLiftColours(graphics, linesOnly = false) {
+  const { ctx } = graphics;
+  const saved = [ctx, ctx.fillStyle, ctx.strokeStyle];
+  if (!linesOnly) {
+    ctx.fillStyle = readerLift(graphics, ctx.fillStyle);
+  }
+  ctx.strokeStyle = readerLift(graphics, ctx.strokeStyle);
+  return saved;
 }
 // Text, lines and stencils (one-colour bitmaps, such as the letters of many
 // scanned pages) drawn on top of a picture, or on a fill whose colour stayed
@@ -11047,8 +11139,10 @@ class CanvasGraphics {
     // outline (rawFillPath) in its unit square, whose minMax pdf.js gives in the stencil's pixels.
     const readerSaved = readerKeepColours(this, op === OPS.rawFillPath ? readerUnitBox(getCurrentTransform(this.ctx)) : this.current.minMax);
     const readerBox = this.current.getClippedPathBoundingBox();
+    const readerLifted = readerSaved || !(op === OPS.stroke || op === OPS.closeStroke || op === OPS.fillStroke ||
+        op === OPS.eoFillStroke || op === OPS.closeFillStroke || op === OPS.closeEOFillStroke) ? null : readerLiftColours(this, true);
     this[op](opIdx, path);
-    readerPutBack(readerSaved);
+    readerPutBack(readerSaved || readerLifted);
     if (op === OPS.fill || op === OPS.eoFill || op === OPS.fillStroke || op === OPS.eoFillStroke ||
         op === OPS.closeFillStroke || op === OPS.closeEOFillStroke) {
       readerFill(this, readerBox, readerSaved !== null, path,
@@ -11449,7 +11543,9 @@ class CanvasGraphics {
     { // Firefox PDF Reader
       const p = [0, fontSize / 3];
       Util.applyTransform(p, getCurrentTransform(ctx));
-      readerKeepColours(this, [p[0], p[1], p[0], p[1]]);
+      if (!readerKeepColours(this, [p[0], p[1], p[0], p[1]])) {
+        readerLiftColours(this);
+      }
     }
     if (fontDirection > 0) {
       ctx.scale(textHScale, -1);

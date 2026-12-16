@@ -10,10 +10,14 @@ Firefox PDF Reader changed it with tools/make_viewer.py in its repository
 (https://github.com/Gregory-Schwing-MD-PhD/firefox-pdf-reader):
 - left out: the source maps (*.map) and the sample PDF;
 - build/pdf.mjs: 16 changes, each marked "Firefox PDF Reader": pages are drawn
-  black with white text, pictures in their own colours, and text, lines and
-  stencils drawn on a picture or on a colour that stays as the PDF has it in
-  their own colours;
+  black with white text (or in the page colours the reader's settings
+  choose), pictures in their own colours, coloured text and lines on the page
+  made light enough to read on it, and text, lines and stencils drawn on a
+  picture or on a colour that stays as the PDF has it in their own colours;
+- web/viewer.mjs: 3 changes, each marked "Firefox PDF Reader": pages ahead of
+  and behind the screen are drawn before they scroll into view, as many as
+  the reader's settings ask for, and kept;
 - web/viewer.html: reads the reader's settings, web/reader.mjs, before the
   viewer starts;
-- added: web/reader.mjs (the reader's settings, MIT License), NOTICE and
-  VERSION.
+- added: web/reader.mjs and web/reader.css (the reader's settings and its
+  settings panel, MIT License), NOTICE and VERSION.

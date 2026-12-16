@@ -51,14 +51,15 @@ GitHub doesn't allow interactive content in a README. To scroll the paper yourse
 
 ## Features
 
-- **Black pages, white text, pictures in their own colours.** Every page is black and its text white. Pictures (photographs, scans, X-ray and CT images, greyscale or colour) are drawn exactly as the PDF has them, never inverted, with any labels and arrows on them, and charts and diagrams keep all their colours; only their black and grey lines turn white or grey, so axes and table lines stay visible on black. Text on a coloured box stays readable. The space around the pages is dark grey. See [Colours](#colours) for exactly what changes.
+- **Settings you can change.** Move the mouse and a small ⚙ button shows at the bottom right of the window (or press **,**). It chooses the colours (**Dark**, **Dim** or **Original**), whether PDFs open full screen, and whether scrolling is smooth. See [Settings](#settings).
+- **Black pages, white text, pictures in their own colours.** Every page is black and its text white (or, in the settings, dark grey and light grey, or the PDF's own colours). Pictures (photographs, scans, X-ray and CT images, greyscale or colour) are drawn exactly as the PDF has them, never inverted, with any labels and arrows on them, and charts and diagrams keep all their colours; only their black and grey lines turn white or grey, so axes and table lines stay visible on black. Text on a coloured box stays readable. The space around the pages is dark grey. See [Colours](#colours) for exactly what changes.
 - **Nothing but the PDF.** Each PDF opens in a window that fills the screen with its pages, under your system's own title bar: no tabs, address bar, toolbar, sidebar or notice bars.
 - **One window per PDF.** Every PDF gets a window of its own, named after its file, so you switch between them like any other windows: **Alt+Tab** on Windows and Linux, **Cmd+`** on a Mac.
 - **Full screen when you want it, and a way out.** **F11** makes a PDF full screen and **F11** again brings the window back (on a Mac: **Ctrl+Cmd+F**, and **Esc** to leave). For the first seconds of full screen, a short note at the bottom says how to leave it. A window can always be minimised, switched away from and closed like any app.
 - **Continuous.** One long vertical scroll through every page, fit to the page width.
 - **Remembers your spot.** Reopen a PDF and you're back where you left off, at the same zoom.
 - **Smooth scrolling.** Firefox's smooth scrolling, set up to work with your mouse's own smooth scrolling. See [Smooth scrolling](INSTALL.md#smooth-scrolling) for Logitech and other mice.
-- **Low latency.** Pages are drawn on the graphics card (WebRender, with GPU-accelerated PDF rendering), and there are no add-ons, start page or session restore to wait for.
+- **Low latency.** Pages ahead of and behind the one you're reading are drawn before they scroll into view (how many is a [setting](#settings)), and pages are drawn on the graphics card (WebRender, with GPU-accelerated PDF rendering), and there are no add-ons, start page or session restore to wait for.
 - **Default PDF app.** Double-click any PDF to open it in the reader.
 - **Separate from your browser.** The reader runs in its own Firefox profile, so your normal Firefox, its bookmarks and extensions are untouched.
 - **Private.** The reader's profile sends no usage data to Mozilla and runs no studies.
@@ -88,12 +89,26 @@ Good to know:
 - Find (Ctrl+F, Cmd+F) opens a small find bar at the top right of the window.
 - Printing gives the PDF's own colours, white paper and black text: the reader's viewer leaves its page colours out when it prepares pages for printing. Printing hasn't been tried on the test machines.
 
+## Settings
+
+Move the mouse over a PDF and a small round ⚙ button shows at the bottom right of the window; click it, or press **,** (comma), to open the reader's settings. Esc or a click elsewhere closes them. They apply to every PDF the reader opens, and stay until you change them.
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Colours | **Dark**: black pages, white text. **Dim**: dark grey pages, light grey text, softer on the eyes. **Original**: the PDF's own colours, white pages and all, as in Acrobat or Firefox's own viewer. Pictures keep their own colours in all three. | Dark |
+| Open PDFs full screen | Each PDF opens full screen; Esc (or F11) leaves it. | Off |
+| Smooth scrolling | Off: the mouse wheel, the arrow keys, Page Up/Down and the space bar move the pages straight away. | On |
+| Pages drawn ahead | How many pages beyond the screen are drawn before they scroll into view: **1 ahead** (pdf.js's own, least memory), **4 ahead and 2 behind**, or **10 ahead and 4 behind** (fastest scrolling; each drawn page takes about 10 MB, or 40 MB on a high-resolution screen). | 4 ahead, 2 behind |
+| Show speed stats | A small box at the top left: frames per second and the slowest frame, how long pages take to draw, how many pages are drawn and ready, and the graphics card Firefox draws with. A web page can't read how busy the processor or graphics card is; Firefox's task manager (**Shift+Esc**, then **Ctrl+W** to come back) shows that. | Off |
+
+Changing the colours redraws the PDF at the same place.
+
 ## Colours
 
-Only greys and very pale colours change, and only in text, lines and filled shapes: white becomes black, black and dark grey become white, light grey becomes dark grey, and a very pale colour (every channel 192 or more out of 255, such as a pale blue table cell or a cream page) becomes a dark shade of the same tint, so the text on it, turned white, stays readable. Everything else is drawn exactly as the PDF has it:
+In the **Dark** colours (the default), only greys, very pale colours and dark coloured text and lines change, and only in text, lines and filled shapes: white becomes black, black and dark grey become white, light grey becomes dark grey, and a very pale colour (every channel 192 or more out of 255, such as a pale blue table cell or a cream page) becomes a dark shade of the same tint, so the text on it, turned white, stays readable. **Dim** does the same with dark grey for black and light grey for white. Everything else is drawn exactly as the PDF has it:
 
 - **Pictures** (photographs, scans, X-ray and CT images, in grey or in colour) are never changed or inverted. A scanned page shows as it was scanned, dark letters on light paper, whether the PDF holds it as one picture or, as many small scanned files do, as a picture of the paper with its letters drawn on top as a black stencil.
-- **Colours** in charts, diagrams and text keep their colour: a red bar stays red, a blue link stays blue. Text printed in a very dark colour, such as navy, stays that colour and can be hard to read on black.
+- **Colours** in charts, diagrams and text keep their hue: a red bar stays red, a blue link stays blue. Coloured text and lines on the page that would be hard to read on black, such as a navy heading, a dark red caption or a dark green line in a chart, are made lighter, keeping their hue, just until they are readable (a contrast of 4.5 to 1 with the page, the level the web's accessibility guidelines ask of text): a navy heading turns a mid blue. Filled shapes, such as a chart's bars or a coloured box, keep their exact colour. For the PDF's exact colours everywhere, choose **Original** in the [settings](#settings).
 - **Smooth colour gradients** are drawn as the PDF has them, like pictures.
 - **Labels, arrows and text on a picture or on a coloured box** keep their own colours, like what is under them: a white arrow on an X-ray stays white, dark text on a light photograph stays dark, black text on a yellow box stays black, white text on a dark blue box stays white, and a white box with black text on a strong blue one stays white with black text. This holds for text and shapes that lie on the picture or box and are drawn after it, which is how PDFs put labels on pictures and text on boxes. The last thing drawn under a line of text decides: a white box drawn on a picture stays white, a white box drawn on the page turns black.
 
